@@ -1,0 +1,127 @@
+﻿using BookApi.Application.DTOs;
+using BookApi.Application.Interfaces;
+using BookApi.Domain.Entities;
+using BookApi.Domain.Interfaces;
+
+namespace BookApi.Application.Services;
+public class BookService : IBookService
+{
+    private readonly IBookRepository _repository;
+
+    public BookService(IBookRepository repository)
+    {
+        _repository = repository;
+    }
+
+    public async Task<BookDto> CreateAsync(BookDto request)
+    {
+        await ValidateBookDto(request);
+
+        var book = new Book
+        {
+            Id = Guid.NewGuid(),
+            Title = request.Title,
+            AuthorId = request.AuthorId.Value,
+            ReleaseDate = request.ReleaseDate
+        };
+
+        await _repository.AddAsync(book);
+
+        return new BookDto
+        {
+            Id = book.Id,
+            Title = book.Title,
+            AuthorName = book.Author.Name,
+            ReleaseDate = book.ReleaseDate,
+        };
+    }
+    public async Task<IEnumerable<BookDto>> GetAllAsync()
+    {
+        var books = await _repository.GetAllAsync();
+
+        return books.Select(book => new BookDto
+        {
+            Id = book.Id,
+            Title = book.Title,
+            AuthorId = book.AuthorId,
+            AuthorName = book.Author.Name,
+            ReleaseDate = book.ReleaseDate
+        });
+    }
+
+    public async Task DeleteAsync(Guid id)
+    {
+        var book = await _repository.GetByIdAsync(id);
+
+        if (book is null)
+            throw new KeyNotFoundException("Book not found.");
+
+        await _repository.DeleteAsync(book);
+    }
+
+    public async Task<BookDto> UpdateAsync(BookDto request)
+    {
+        await ValidateBookDto(request);
+
+        var book = await _repository.GetByIdAsync(request.Id);
+
+        if (book is null)
+        {
+            throw new KeyNotFoundException("Book not found.");
+        }
+
+        book.Title = request.Title;
+        book.AuthorId = request.AuthorId.Value;
+        book.ReleaseDate = request.ReleaseDate;
+
+        await _repository.UpdateAsync(book);
+
+        return new BookDto
+        {
+            Id = book.Id,
+            Title = book.Title,
+            AuthorName = book.Author.Name,
+            ReleaseDate = book.ReleaseDate,
+        };
+    }
+
+    public async Task<BookDto> GetByIdAsync(Guid id)
+    {
+        var book = await _repository.GetByIdAsync(id);
+
+        if (book is null)
+        {
+            throw new KeyNotFoundException("Book not found.");
+        }
+
+        return new BookDto
+        {
+            Id = book.Id,
+            Title = book.Title,
+            AuthorName = book.Author.Name,
+            ReleaseDate = book.ReleaseDate,
+        };
+    }
+
+    private async Task ValidateBookDto(BookDto request)
+    {
+        if (string.IsNullOrWhiteSpace(request.Title))
+        {
+            throw new ArgumentException("Title is required.");
+        }
+
+        if (request.AuthorId == null)
+        {
+            throw new ArgumentException("Author is required.");
+        }
+
+        // TODO: Search Author
+
+        var exists = await _repository.ExistsByTitleAsync(request.Title, request.AuthorId.Value);
+
+        if (exists)
+        {
+            throw new InvalidOperationException("A book with this title already exists.");
+        }
+    }   
+}
